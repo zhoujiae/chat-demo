@@ -11,6 +11,7 @@
     "type-check": "vue-tsc --build"
   },
   "dependencies": {
+    "@element-plus/icons-vue": "^2.3.2",
     "axios": "^1.22.0",
     "dotenv": "^18.0.10",
     "element-plus": "^2.14.9",
@@ -20,6 +21,7 @@
   },
   "devDependencies": {
     "@tsconfig/node26": "^26.0.2",
+    "@types/express": "^5.0.6",
     "@types/node": "^26.6.11",
     "@vitejs/plugin-vue": "^6.1.1",
     "@vitejs/plugin-vue-jsx": "^5.1.7",

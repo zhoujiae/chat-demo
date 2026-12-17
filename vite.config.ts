@@ -13,7 +13,9 @@ import apiApp from "./server/index.ts"
 function apiServer() {
 	return {
 		name: "api-server",
-		configureServer(server: { middlewares: { use: (path: string, handler: unknown) => void } }) {
+		configureServer(server: {
+			middlewares: { use: (path: string, handler: unknown) => void }
+		}) {
 			server.middlewares.use("/api", apiApp)
 		},
 	}
@@ -24,7 +26,7 @@ export default defineConfig({
 	plugins: [
 		vue(),
 		vueJsx(),
-		vueDevTools(),
+		// vueDevTools(),
 		apiServer(),
 		AutoImport({
 			resolvers: [ElementPlusResolver()],

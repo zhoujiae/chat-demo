@@ -7,6 +7,7 @@ import type { ResponseType } from "./types/response.ts"
 // 定义请求参数类型
 interface ChatRequest {
 	question?: unknown
+	search?: boolean
 }
 // 定义响应参数类型
 interface ChatResponse {
@@ -15,6 +16,7 @@ interface ChatResponse {
 		title: string
 		url: string
 	}[]
+	search?: boolean
 }
 // 定义Deepseek搜索结果类型
 type DeepSeekSearchResult = {
@@ -43,6 +45,7 @@ const searchfromWeb = async (
 	query: string,
 	oriQuestion?: string,
 ): Promise<DeepSeekSearchResult[]> => {
+	console.log(`[SEARCH] 发起联网搜索：${query}`)
 	const res = await fetch("https://api.deepseek.com/v1/tools/search", {
 		method: "POST",
 		headers: {
@@ -81,7 +84,7 @@ const buildEvidence = (results: DeepSeekSearchResult[]): string => {
 }
 
 // 调用模型，联网搜索，返回回复
-const callModelWithSearch = async (question: string) => {
+const callModelWithSearch = async (question: string, search: boolean) => {
 	// 没有apiKey的情况下，使用mock数据
 	if (useMock) {
 		await new Promise((resolve) => setTimeout(resolve, 1000))
@@ -90,10 +93,12 @@ const callModelWithSearch = async (question: string) => {
 		}
 	}
 
-	const searchResults = await searchfromWeb(
-		`${question} after:2026-12-10 before:2026-12-15`,
-		question,
-	)
+	const searchResults = search
+		? await searchfromWeb(
+				`${question} after:2026-12-10 before:2026-12-15`,
+				question,
+			)
+		: []
 	const evidence = buildEvidence(searchResults)
 	const completion = await client.chat.completions.create({
 		messages: [
@@ -104,8 +109,9 @@ const callModelWithSearch = async (question: string) => {
           今天是 ${new Date().toISOString().slice(0, 10)}。
 
           你必须只基于用户提供的“检索资料”回答问题。
-          如果资料不足，请明确说“根据现有资料无法确认”，不要凭记忆编造。
-          回答时请引用资料编号，例如[资料1]、[资料2]。
+          本次搜索决策：${search ? "联网搜索" : "仅问答"}
+          如果联网搜索，回答时请引用资料编号，例如[资料1]、[资料2]。
+          如果仅问答，请根据现有资料库回答，不要凭空捏造或者假装引用资料。
         `.trim(),
 			},
 			{
@@ -129,6 +135,7 @@ const callModelWithSearch = async (question: string) => {
 			title: item.title,
 			url: item.url,
 		})),
+		search,
 	}
 }
 
@@ -154,8 +161,10 @@ const handleChat: RequestHandler<
 		})
 	}
 	const question = (req.body.question as string).trim()
+	const search = req.body.search ?? false
+	console.log(`[CHAT] question="${question}" search=${search}`)
 	try {
-		const answer = await callModelWithSearch(question)
+		const answer = await callModelWithSearch(question, search)
 		res.status(200).json({
 			code: 200,
 			data: answer,

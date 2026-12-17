@@ -11,7 +11,7 @@
       <div v-if="messages.length === 0" class="welcome">
         <div class="welcome-logo">AI</div>
         <h1>你好，我是你的 AI 助手</h1>
-        <p>有什么问题尽管问我，我会联网检索资料后回答你</p>
+        <p>有什么问题尽管问我，你可以切换“仅问答 / 联网搜索”模式，我会根据你的选择回答</p>
       </div>
 
       <div
@@ -85,6 +85,7 @@
               [{{ index + 1 }}] {{ source.title }}
             </a>
           </div>
+          <div v-if="msg.tip" class="tip">【{{ msg.tip }}】</div>
         </div>
         <div v-if="msg.role === 'user'" class="avatar user-avatar">我</div>
       </div>
@@ -104,22 +105,43 @@
         <el-input
           ref="inputRef"
           v-model="question"
+          class="chat-input"
           type="textarea"
           :autosize="{ minRows: 1, maxRows: 4 }"
           resize="none"
-          placeholder="请输入问题，Enter 发送，Shift + Enter 换行"
+          placeholder="可以问我任何问题"
           :disabled="loading"
           @keydown.enter.exact.prevent="sendQuestion"
         />
-        <el-button
-          type="primary"
-          class="send-btn"
-          :loading="loading"
-          :disabled="!question.trim()"
-          @click="sendQuestion"
-        >
-          发送
-        </el-button>
+        <div class="input-toolbar">
+          <div class="mode-select" @click="() => searchType = searchType === '仅问答' ? '联网搜索' : '仅问答'">
+            <el-icon><Switch /></el-icon>
+            <div class="mode-text">{{searchType}}</div>
+          </div>
+          <el-button
+            type="primary"
+            class="send-btn"
+            circle
+            :loading="loading"
+            :disabled="!question.trim()"
+            title="发送"
+            aria-label="发送"
+            @click="sendQuestion"
+          >
+            <svg
+              v-if="!loading"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M12 19V5" />
+              <path d="M5 12l7-7 7 7" />
+            </svg>
+          </el-button>
+        </div>
       </div>
     </footer>
   </div>
@@ -128,6 +150,7 @@
 <script lang="ts" setup>
 import { nextTick, ref } from 'vue'
 import { request } from '@/utils/request'
+import { Switch } from '@element-plus/icons-vue'
 
 interface Source {
   title: string
@@ -140,6 +163,7 @@ interface Message {
   content: string
   sources?: Source[]
   error?: boolean
+  tip?: string
 }
 
 interface ChatResponse {
@@ -148,10 +172,12 @@ interface ChatResponse {
     answer?: string
     msg?: string
     sources?: Source[]
+    search?: boolean
   }
 }
 
 const messages = ref<Message[]>([])
+const searchType = ref('仅问答')
 const question = ref('')
 const loading = ref(false)
 const scrollRef = ref<HTMLElement | null>(null)
@@ -198,14 +224,16 @@ const sendQuestion = async () => {
   await scrollToBottom()
 
   try {
-    const { data } = await request.post<ChatResponse>('/chat', {
+    const { data } = await request.post<ChatResponse, ChatResponse>('/chat', {
       question: text,
+      search: searchType.value === '联网搜索'
     })
     messages.value.push({
       id: nextId++,
       role: 'assistant',
       content: data.answer || '模型没有回复',
       sources: data.sources,
+      tip: data.search ? '' : '本次未联网，回答基于模型已有知识；如需最新信息，请切换到联网搜索。',
     })
   } catch (err) {
     const message = err instanceof Error ? err.message : '请求失败'
@@ -477,6 +505,11 @@ const sendQuestion = async () => {
   text-decoration: underline;
 }
 
+.tip {
+  font-size: 12px;
+  color: #8a919f;
+}
+
 .typing {
   display: flex;
   align-items: center;
@@ -521,14 +554,14 @@ const sendQuestion = async () => {
 
 .input-box {
   display: flex;
-  align-items: flex-end;
-  gap: 10px;
+  flex-direction: column;
+  gap: 8px;
   max-width: 860px;
   margin: 0 auto;
-  padding: 10px 10px 10px 14px;
+  padding: 14px 12px 10px 16px;
   background: #fff;
   border: 1px solid #dfe3ec;
-  border-radius: 16px;
+  border-radius: 20px;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 
@@ -538,7 +571,7 @@ const sendQuestion = async () => {
 }
 
 .input-box :deep(.el-textarea__inner) {
-  padding: 4px 0;
+  padding: 0;
   border: none;
   box-shadow: none;
   background: transparent;
@@ -546,9 +579,30 @@ const sendQuestion = async () => {
   line-height: 1.6;
 }
 
+.input-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mode-select {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+}
+.mode-text {
+  margin-left: 6px;
+  font-size: 14px;
+  color: #5c6370;
+}
+
 .send-btn {
   flex-shrink: 0;
-  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+  margin: 0;
+  padding: 0;
+  border-radius: 50%;
   background: #7e6be6;
   border-color: #7e6be6;
 }
@@ -556,5 +610,10 @@ const sendQuestion = async () => {
 .send-btn:hover {
   background: #6b59d0;
   border-color: #6b59d0;
+}
+
+.send-btn svg {
+  width: 18px;
+  height: 18px;
 }
 </style>
