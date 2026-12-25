@@ -114,10 +114,11 @@
           @keydown.enter.exact.prevent="sendQuestion"
         />
         <div class="input-toolbar">
-          <div class="mode-select" @click="() => searchType = searchType === '仅问答' ? '联网搜索' : '仅问答'">
-            <el-icon><Switch /></el-icon>
-            <div class="mode-text">{{searchType}}</div>
-          </div>
+          <el-select v-model="searchType" class="mode-select" size="small">
+            <el-option label="自动" value="自动" />
+            <el-option label="强制搜索" value="强制搜索" />
+            <el-option label="仅问答" value="仅问答" />
+          </el-select>
           <el-button
             type="primary"
             class="send-btn"
@@ -150,7 +151,6 @@
 <script lang="ts" setup>
 import { nextTick, ref } from 'vue'
 import { request } from '@/utils/request'
-import { Switch } from '@element-plus/icons-vue'
 
 interface Source {
   title: string
@@ -172,12 +172,12 @@ interface ChatResponse {
     answer?: string
     msg?: string
     sources?: Source[]
-    search?: boolean
+    search?: string
   }
 }
 
 const messages = ref<Message[]>([])
-const searchType = ref('仅问答')
+const searchType = ref<'自动' | '强制搜索' | '仅问答'>('自动')
 const question = ref('')
 const loading = ref(false)
 const scrollRef = ref<HTMLElement | null>(null)
@@ -226,14 +226,14 @@ const sendQuestion = async () => {
   try {
     const { data } = await request.post<ChatResponse, ChatResponse>('/chat', {
       question: text,
-      search: searchType.value === '联网搜索'
+      search: searchType.value,
     })
     messages.value.push({
       id: nextId++,
       role: 'assistant',
       content: data.answer || '模型没有回复',
       sources: data.sources,
-      tip: data.search ? '' : '本次未联网，回答基于模型已有知识；如需最新信息，请切换到联网搜索。',
+      tip: data.search,
     })
   } catch (err) {
     const message = err instanceof Error ? err.message : '请求失败'
@@ -586,14 +586,31 @@ const sendQuestion = async () => {
 }
 
 .mode-select {
-  cursor: pointer;
-  display: flex;
-  align-items: center;
+  width: 118px;
 }
-.mode-text {
-  margin-left: 6px;
-  font-size: 14px;
+
+.mode-select :deep(.el-select__wrapper) {
+  min-height: 30px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none !important;
+  font-size: 13px;
   color: #5c6370;
+  transition: background 0.15s;
+}
+
+.mode-select :deep(.el-select__wrapper:hover) {
+  background: #f5f6fa;
+}
+
+.mode-select :deep(.el-select__placeholder) {
+  color: #5c6370;
+}
+
+.mode-select :deep(.el-select__caret) {
+  color: #8a919f;
 }
 
 .send-btn {
