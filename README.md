@@ -121,9 +121,9 @@ handleChat（server/chart.ts）
 const isMain = process.argv[1] === fileURLToPath(import.meta.url)
 
 if (isMain) {
-  app.listen(port, () => {
-    console.log(`Server is running on port ${port}`)
-  })
+	app.listen(port, () => {
+		console.log(`Server is running on port ${port}`)
+	})
 }
 
 export default app
@@ -138,12 +138,12 @@ export default app
 import apiApp from "./server/index.ts"
 
 function apiServer() {
-  return {
-    name: "api-server",
-    configureServer(server) {
-      server.middlewares.use("/api", apiApp)
-    },
-  }
+	return {
+		name: "api-server",
+		configureServer(server) {
+			server.middlewares.use("/api", apiApp)
+		},
+	}
 }
 ```
 
@@ -178,7 +178,15 @@ function apiServer() {
 ### 4. 接口实现：`server/chart.ts`
 
 - 导出 `handleChat`，类型为 `RequestHandler<Record<string, never>, ResponseType<ChatResponse>, ChatRequest>`
-- 请求体：`{ question: string }`
+- 请求体：
+
+```ts
+{
+	question: string
+	search: "强制搜索" | "仅问答" | "自动"
+}
+```
+
 - 响应体：
 
 ```ts
@@ -189,7 +197,8 @@ function apiServer() {
 }
 ```
 
-- 常见状态：`200` 成功、`400` 参数错误（请输入问题）、`500` 模型调用失败
+- `强制搜索`：调用deepseek搜索工具接口 `仅问答`：仅根据已有知识回答 `自动`：使用tools，根据模型判断是否联网搜索
+- `设置最大轮循次数`： 3 轮
 - 未配置 `DEEPSEEK_API_KEY` 或 `USE_MOCK=true` 时返回 Mock 结果
 
 ### 5. 前端请求封装：`src/utils/request.ts`

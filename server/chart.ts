@@ -147,74 +147,86 @@ const callModelWithSearch = async (question: string, search: string) => {
 	// 自动模式：根据模型判断是否联网搜索
 	if (search === "自动") {
 		const today = new Date().toISOString().slice(0, 10)
+		// 系统决策，判断是否需要联网搜索
+		const decisionSystem = `
+			你是一个中文助手。今天是 ${today}。
+			如果问题涉及近期新闻、实时数据或超出你知识范围的具体事实，请调用 web_search 工具联网搜索。
+			如果已有知识足以回答，则直接回答，不要调用工具，也不要编造最新事实。
+		`.trim()
+		// 系统回答，根据检索资料回答用户问题
+		const answerSystem =
+			"你是一个中文助手。只基于对话中的检索资料回答用户问题，引用资料编号如[资料1]、[资料2]；资料不足时明确说明“根据现有资料无法确认”，不要凭记忆编造。"
 		const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
 			{
 				role: "system",
-				content: `
-          你是一个中文助手。今天是 ${today}。
-          如果问题涉及近期新闻、实时数据或超出你知识范围的具体事实，请调用 web_search 工具联网搜索。
-          如果已有知识足以回答，则直接回答，不要调用工具，也不要编造最新事实。
-        `.trim(),
+				content: decisionSystem,
 			},
 			{
 				role: "user",
 				content: question,
 			},
 		]
-		first = await client.chat.completions.create({
-			messages,
-			model: "deepseek-flash",
-			stream: false,
-			tools,
-		})
-		const msg = first.choices[0].message
-		console.log(msg.tool_calls)
-		// 模型没有调用工具，直接根据已有知识回答
-		if (!msg.tool_calls?.length) {
-			return {
-				answer:
-					msg.content ||
-					(msg as { reasoning_content?: string }).reasoning_content ||
-					"模型没有回复",
-				search: "自动 根据现有知识库回答",
-				usedSearch: false,
-			}
-		}
-		messages.push(msg)
-		// 模型调用工具，根据工具调用结果执行联网搜索
+		// 最大轮数
+		const maxRound = 3
+		// 模型是否调用工具
+		let usedSearch = false
+		// 所有搜索结果
 		const allResults: DeepSeekSearchResult[] = []
-		for (const call of msg.tool_calls) {
-			if (call.type !== "function") continue
-			const arguments_ = JSON.parse(call.function.arguments) as {
-				query?: string
-			}
-			const query = arguments_.query ?? question
-			const searchResults = await searchfromWeb(query, question)
-			allResults.push(...searchResults)
-			messages.push({
-				role: "tool",
-				tool_call_id: call.id,
-				content: buildEvidence(searchResults),
+		for (let i = 1; i <= maxRound; i++) {
+			console.log(`[ROUND] 第${i}轮调用模型`)
+			const res = await client.chat.completions.create({
+				messages,
+				model: "deepseek-flash",
+				stream: false,
+				tools,
 			})
-		}
-		// 第 2 轮：替换首条 system，明确只基于检索资料回答（system 保持在最前）
-		const secondMessages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
-			{
+			const msg = res.choices[0].message
+			console.log(msg.tool_calls)
+			// 模型没有调用工具，直接根据已有知识回答（出口A）
+			if (!msg.tool_calls?.length) {
+				return {
+					answer:
+						msg.content ||
+						(msg as { reasoning_content?: string }).reasoning_content ||
+						"模型没有回复",
+					sources: usedSearch ? dedupeSources(allResults) : undefined,
+					search: usedSearch ? "自动 联网搜索回答" : "自动 根据现有知识库回答",
+					usedSearch,
+				}
+			}
+			usedSearch = true
+			messages.push(msg)
+			// 模型调用工具，根据工具调用结果执行联网搜索
+			for (const call of msg.tool_calls) {
+				if (call.type !== "function") continue
+				const arguments_ = JSON.parse(call.function.arguments) as {
+					query?: string
+				}
+				const query = arguments_.query ?? question
+				const searchResults = await searchfromWeb(query, question)
+				allResults.push(...searchResults)
+				messages.push({
+					role: "tool",
+					tool_call_id: call.id,
+					content: buildEvidence(searchResults),
+				})
+			}
+			// 替换首条 system，明确只基于检索资料回答（system 保持在最前）
+			messages[0] = {
 				role: "system",
-				content:
-					"你是一个中文助手。只基于对话中的检索资料回答用户问题，引用资料编号如[资料1]、[资料2]；资料不足时明确说明“根据现有资料无法确认”，不要凭记忆编造。",
-			},
-			...messages.slice(1),
-		]
-		const second = await client.chat.completions.create({
-			messages: secondMessages,
+				content: answerSystem,
+			}
+		}
+		// 若执行完最大轮数，模型仍未回答，根据已有知识回答，不带tools（强行回答-出口B）
+		const final = await client.chat.completions.create({
+			messages,
 			model: "deepseek-flash",
 			stream: false,
 		})
 		return {
 			answer:
-				second.choices[0].message.content ||
-				(second.choices[0].message as { reasoning_content?: string })
+				final.choices[0].message.content ||
+				(final.choices[0].message as { reasoning_content?: string })
 					.reasoning_content ||
 				"模型没有回复",
 			sources: dedupeSources(allResults),
